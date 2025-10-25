@@ -7,13 +7,13 @@
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![GitHub CI](https://img.shields.io/badge/CI-GitHub%20Actions-blue)](https://github.com/features/actions)
 [![GitLab CI](https://img.shields.io/badge/CI-GitLab%20CI-orange)](https://docs.gitlab.com/ee/ci/)
-[![Maintenance](https://img.shields.io/badge/Maintained%3F-yes-green.svg)](https://github.com/seu-usuario/kibana-observability/graphs/commit-activity)
+[![Maintenance](https://img.shields.io/badge/Maintained%3F-yes-green.svg)](https://github.com/erivandosena/kibana-observability-dashboard/graphs/commit-activity)
 
 <img src="https://www.vectorlogo.zone/logos/elastic/elastic-ar21.svg" alt="Elastic Stack" width="200"/>
 
 > 🚀 Geração automatizada de dashboards Kibana usando templates Jinja2 e CI/CD
 
-[Documentação](#instalação) • [Quickstart](#uso) • [Issues](https://github.com/seu-usuario/kibana-observability/issues) • [Contributing](#contribuindo)
+[Documentação](#instalação) • [Quickstart](#uso) • [Issues](https://github.com/erivandosena/kibana-observability-dashboard/issues) • [Contributing](#contribuindo)
 
 </div>
 
@@ -118,7 +118,7 @@ choco install jq
 
 ```
 
-git clone https://github.com/seu-usuario/kibana-observability.git
+git clone https://github.com/erivandosena/kibana-observability-dashboard.git
 cd kibana-observability
 
 ```
@@ -588,7 +588,7 @@ curl -u "$KIBANA_USER:$KIBANA_PASS" "\$KIBANA_URL/api/status"
 
 ### 📚 Mais Problemas?
 
-Consulte as [Issues](https://github.com/seu-usuario/kibana-observability/issues) ou abra uma nova.
+Consulte as [Issues](https://github.com/erivandosena/kibana-observability-dashboard/issues) ou abra uma nova.
 
 ---
 
@@ -648,7 +648,7 @@ of this software and associated documentation files...
 
 - **Erivando Sena** - *Desenvolvimento Inicial*
 
-Veja também a lista de [contribuidores](https://github.com/seu-usuario/kibana-observability/contributors) que participaram deste projeto.
+Veja também a lista de [contribuidores](https://github.com/erivandosena/kibana-observability-dashboard/contributors) que participaram deste projeto.
 
 ---
 
@@ -659,7 +659,7 @@ Veja também a lista de [contribuidores](https://github.com/seu-usuario/kibana-o
 - **GitHub** e **GitLab** pelas plataformas de CI/CD
 - **Shields.io** pelos badges
 - **Jinja2 Team** pelo template engine poderoso
-- Todos os [contribuidores](https://github.com/seu-usuario/kibana-observability/contributors) 🎉
+- Todos os [contribuidores](https://github.com/erivandosena/kibana-observability-dashboard/contributors) 🎉
 
 ---
 
@@ -680,8 +680,8 @@ Veja também a lista de [contribuidores](https://github.com/seu-usuario/kibana-o
 
 *⭐ Se este projeto foi útil, considere dar uma estrela!*
 
-[![GitHub stars](https://img.shields.io/github/stars/seu-usuario/kibana-observability?style=social)](https://github.com/seu-usuario/kibana-observability/stargazers)
-[![GitLab stars](https://img.shields.io/badge/GitLab-stars-orange?logo=gitlab)](https://gitlab.com/seu-usuario/kibana-observability)
+[![GitHub stars](https://img.shields.io/github/stars/erivandosena/kibana-observability-dashboard?style=social)](https://github.com/erivandosena/kibana-observability-dashboard/stargazers)
+[![GitLab stars](https://img.shields.io/badge/GitLab-stars-orange?logo=gitlab)](https://gitlab.com/erivandosena/kibana-observability-dashboard)
 
 Made with ❤️ IaC
 
