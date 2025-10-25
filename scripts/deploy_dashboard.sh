@@ -1,5 +1,37 @@
 #!/bin/bash
-# scripts/deploy_dashboard.sh
+################################################################################
+# Script: deploy_dashboard.sh
+# Descrição: Deploy automatizado de dashboards Kibana via API REST
+# Autor: Sistema de Monitoramento
+# Data: 2025
+#
+# Uso:
+#   ./deploy_dashboard.sh <arquivo.ndjson>
+#
+# Exemplos:
+#   ./deploy_dashboard.sh dashboards/production.ndjson
+#   KIBANA_URL=http://kibana:5601 ./deploy_dashboard.sh dashboard.ndjson
+#
+# Variáveis de Ambiente:
+#   KIBANA_URL  - URL do Kibana (padrão: http://localhost:5601)
+#   KIBANA_USER - Usuário do Kibana (padrão: elastic)
+#   KIBANA_PASS - Senha do Kibana (obrigatório)
+#
+# Requisitos:
+#   - curl
+#   - jq
+#   - Kibana API acessível
+#   - Credenciais válidas
+#
+# Códigos de Retorno:
+#   0 - Deploy realizado com sucesso
+#   1 - Erro na validação ou deploy
+#
+# Notas:
+#   - O arquivo deve estar no formato NDJSON válido
+#   - A flag overwrite=true substitui objetos existentes
+#   - Requer header kbn-xsrf para segurança CSRF
+################################################################################
 
 set -e
 

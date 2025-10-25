@@ -1,30 +1,167 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 
 """
-Script de geração de dashboards Kibana a partir de templates Jinja2
+===============================================================================
+Script: generate_dashboard.py
+Descrição: Geração automatizada de dashboards Kibana a partir de templates
+===============================================================================
 
-Este script lê um template NDJSON com placeholders {{ VARIAVEL }} e substitui
-pelos valores definidos em um arquivo de configuração YAML.
+VISÃO GERAL:
+    Este script processa templates Jinja2 em formato NDJSON, substituindo
+    placeholders {{ VARIAVEL }} por valores definidos em arquivos YAML de
+    configuração. Gera automaticamente UUIDs únicos e determinísticos para
+    dashboards, visualizações e index patterns baseados no HOSTNAME.
 
-Gera automaticamente UUIDs únicos para dashboards e patterns baseados no HOSTNAME.
-
-Uso:
+USO:
     python generate_dashboard.py <template.j2> <config.yaml> <output.ndjson>
 
-Exemplo:
+EXEMPLOS:
+    # Gerar dashboard para ambiente de produção
     python generate_dashboard.py \
         dashboards/templates/vm-dashboard-geo.ndjson.j2 \
-        configs/nova-vm.yaml \
+        configs/docker-prod.yaml \
         dashboards/production/vm-dashboard-docker-prod-geo.ndjson
 
-Requisitos:
-    - Python 3.8+
-    - jinja2>=3.1.0
-    - pyyaml>=6.0
+    # Gerar dashboard para desenvolvimento
+    python generate_dashboard.py \
+        templates/monitoring.j2 \
+        configs/dev-environment.yaml \
+        output/dev-monitoring.ndjson
 
-Autor: Erivando Sena
-Data: 2025-10-24
-Versão: 1.0.0
+ARGUMENTOS:
+    template.j2     Template Jinja2 com placeholders {{ VARIAVEL }}
+    config.yaml     Arquivo de configuração YAML com valores das variáveis
+    output.ndjson   Arquivo de saída (dashboard Kibana gerado)
+
+VARIÁVEIS YAML OBRIGATÓRIAS:
+    INDEX_PATTERN   Padrão de índice do Elasticsearch (ex: logs-*)
+    PATTERN_ID      ID único do index pattern
+    PREFIX          Prefixo para nomenclatura dos objetos
+    IP_ADDRESS      Endereço IP do servidor
+    HOSTNAME        Nome do host (usado para gerar UUIDs)
+    VM_TYPE         Tipo de máquina virtual (docker/kubernetes/vm)
+    KIBANA_URL      URL do Kibana (http://host:5601)
+
+VARIÁVEIS GERADAS AUTOMATICAMENTE:
+    DASHBOARD_UUID      UUID único do dashboard
+    PATTERN_UUID        UUID único do index pattern
+    VIZ_UUID_1..40      UUIDs das visualizações (até 40)
+
+CARACTERÍSTICAS:
+    • UUIDs determinísticos - mesmo HOSTNAME sempre gera mesmos UUIDs
+    • Validação completa de configuração antes da geração
+    • Detecção de variáveis não substituídas
+    • Criação automática de diretórios de saída
+    • Feedback detalhado do processo de geração
+    • Suporte a Unicode (UTF-8)
+
+REQUISITOS:
+    Python:
+        - Python 3.8 ou superior
+
+    Pacotes:
+        - jinja2>=3.1.0    (renderização de templates)
+        - pyyaml>=6.0      (parsing de arquivos YAML)
+
+    Instalação:
+        pip install jinja2 pyyaml
+
+CÓDIGOS DE RETORNO:
+    0   Geração concluída com sucesso
+    1   Erro na validação, renderização ou salvamento
+
+ESTRUTURA DO PROCESSO:
+    [1/6] Carregamento do template Jinja2
+    [2/6] Carregamento da configuração YAML
+    [3/6] Validação de campos obrigatórios
+    [4/6] Geração automática de UUIDs
+    [5/6] Renderização do template com valores
+    [6/6] Salvamento do arquivo de saída
+
+VALIDAÇÕES REALIZADAS:
+    • Presença de todos os campos obrigatórios
+    • HOSTNAME não vazio e sem espaços
+    • KIBANA_URL no formato correto (http:// ou https://)
+    • Template e config existem e são legíveis
+    • Permissões para escrita no diretório de saída
+
+ALGORITMO DE UUID:
+    Os UUIDs são gerados usando SHA256 com a fórmula:
+        UUID = SHA256(namespace:base_string)[0:32] formatado como UUID
+
+    Exemplo:
+        Input:  "dashboard-docker-prod"
+        Output: "a7f3b2c1-4d5e-6f8a-9b0c-1d2e3f4a5b6c"
+
+    Propriedades:
+        - Determinístico: mesmo input = mesmo UUID
+        - Único: inputs diferentes = UUIDs diferentes
+        - Formato padrão: 8-4-4-4-12 caracteres hexadecimais
+
+IMPORTAÇÃO NO KIBANA:
+    Interface Web:
+        1. Stack Management → Saved Objects
+        2. Import → Selecionar arquivo
+        3. Marcar "Automatically overwrite conflicts"
+        4. Clicar em Import
+
+    API REST:
+        curl -X POST "$KIBANA_URL/api/saved_objects/_import" \
+          -H "kbn-xsrf: true" \
+          -u "$KIBANA_USER:$KIBANA_PASS" \
+          --form file=@output.ndjson \
+          --form overwrite=true
+
+TROUBLESHOOTING:
+    Erro: "Campo obrigatório ausente"
+        → Verificar se todas as variáveis estão no config.yaml
+
+    Erro: "Arquivo não encontrado"
+        → Verificar caminhos dos arquivos de entrada
+
+    Erro: "Sem permissão para escrever"
+        → Verificar permissões do diretório de saída
+
+    Warning: "Variáveis não substituídas"
+        → Adicionar variáveis faltantes no config.yaml
+
+SEGURANÇA:
+    • Não expõe credenciais no código
+    • Validação de entrada antes do processamento
+    • Usa encoding UTF-8 explícito
+    • Cria diretórios com permissões seguras
+
+COMPATIBILIDADE:
+    • Kibana 7.x e 8.x
+    • Elasticsearch 7.x e 8.x
+    • Linux, macOS, Windows (com Python 3.8+)
+
+AUTOR:
+    Erivando Sena
+
+DATA:
+    2025-10-24
+
+VERSÃO:
+    1.0.0
+
+LICENÇA:
+    MIT License
+
+CHANGELOG:
+    1.0.0 (2025-10-24)
+        - Versão inicial
+        - Geração determinística de UUIDs
+        - Validação completa de configuração
+        - Suporte a 40 visualizações por dashboard
+
+REFERÊNCIAS:
+    - Jinja2: https://jinja.palletsprojects.com/
+    - PyYAML: https://pyyaml.org/
+    - Kibana Saved Objects API: https://www.elastic.co/guide/en/kibana/current/saved-objects-api.html
+
+===============================================================================
 """
 
 import sys
