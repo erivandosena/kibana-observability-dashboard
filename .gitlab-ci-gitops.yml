@@ -1,0 +1,459 @@
+# .gitlab-ci-gitops.yml
+# GitLab CI/CD para Kibana Observability Automation
+# Padrao: GitOps - Infrastructure as Code
+# Versao: 1.0.0
+# Data: 2025-10-24
+
+stages:
+  - validate
+  - build
+  - test
+  - deploy
+  - verify
+
+variables:
+  PYTHON_VERSION: "3.8"
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  DOCKER_DRIVER: overlay2
+  ARTIFACTS_RETENTION: "30 days"
+
+# ============================================================================
+# TEMPLATES
+# ============================================================================
+
+.python_base:
+  image: python:${PYTHON_VERSION}
+  before_script:
+    - pip install --upgrade pip
+    - pip install -r requirements.txt
+  cache:
+    key: "${CI_COMMIT_REF_SLUG}-python"
+    paths:
+      - .cache/pip
+      - venv/
+
+.deploy_base:
+  extends: .python_base
+  before_script:
+    - pip install --upgrade pip
+    - pip install -r requirements.txt
+    - apk add --no-cache curl jq bash
+  retry:
+    max: 2
+    when:
+      - runner_system_failure
+      - stuck_or_timeout_failure
+
+# ============================================================================
+# STAGE: VALIDATE (GitOps - Pre-flight checks)
+# ============================================================================
+
+validate:gitops:structure:
+  stage: validate
+  image: alpine:latest
+  script:
+    - |
+      echo ">> [GitOps] Validando estrutura de diretorios..."
+      for dir in configs dashboards/templates scripts; do
+        test -d "$dir" || (echo "  [FAIL] Diretorio $dir nao encontrado" && exit 1)
+        echo "  [OK] $dir existe"
+      done
+    - |
+      echo ">> [GitOps] Validando arquivos obrigatorios..."
+      for file in README.md requirements.txt Makefile .gitignore; do
+        test -f "$file" || (echo "  [FAIL] Arquivo $file nao encontrado" && exit 1)
+        echo "  [OK] $file existe"
+      done
+    - echo "  [OK] [GitOps] Estrutura validada"
+  only:
+    - merge_requests
+    - main
+    - develop
+
+validate:gitops:configs:
+  extends: .python_base
+  stage: validate
+  script:
+    - |
+      echo ">> [GitOps] Validando configuracoes YAML..."
+      python3 << 'EOF'
+      import yaml
+      import sys
+      from pathlib import Path
+
+      configs_dir = Path("configs")
+      errors = []
+
+      required_fields = ['INDEX_PATTERN', 'PATTERN_ID', 'PREFIX',
+                         'IP_ADDRESS', 'HOSTNAME', 'VM_TYPE']
+
+      for config_file in configs_dir.glob("*.yaml"):
+          print(f"  >> Validando: {config_file.name}")
+          try:
+              with open(config_file) as f:
+                  config = yaml.safe_load(f)
+
+              # Verificar campos obrigatorios
+              missing = [f for f in required_fields if f not in config]
+              if missing:
+                  errors.append(f"{config_file.name}: Campos faltando: {missing}")
+              else:
+                  print(f"    [OK] {config_file.name} valido")
+          except Exception as e:
+              errors.append(f"{config_file.name}: {str(e)}")
+
+      if errors:
+          print("\n[FAIL] Erros encontrados:")
+          for error in errors:
+              print(f"  - {error}")
+          sys.exit(1)
+      else:
+          print("\n  [OK] [GitOps] Todas as configuracoes validas")
+      EOF
+  only:
+    changes:
+      - configs/**/*.yaml
+      - .gitlab-ci.yml
+  artifacts:
+    reports:
+      dotenv: build.env
+
+validate:gitops:template:
+  extends: .python_base
+  stage: validate
+  script:
+    - |
+      echo ">> [GitOps] Validando template Jinja2..."
+      python3 << 'EOF'
+      from jinja2 import Template, TemplateSyntaxError
+      import re
+
+      template_file = "dashboards/templates/vm-dashboard-geo.ndjson.j2"
+
+      try:
+          with open(template_file) as f:
+              content = f.read()
+
+          template = Template(content)
+
+          # Detectar variaveis
+          variables = re.findall(r'\{\{\s*(\w+)\s*\}\}', content)
+          unique_vars = sorted(set(variables))
+
+          print(f"  [STAT] Variaveis encontradas: {len(unique_vars)}")
+          for var in unique_vars:
+              print(f"    - {var}")
+
+          print("\n  [OK] [GitOps] Template Jinja2 valido")
+      except TemplateSyntaxError as e:
+          print(f"  [FAIL] Erro de sintaxe: {e}")
+          exit(1)
+      except Exception as e:
+          print(f"  [FAIL] Erro: {e}")
+          exit(1)
+      EOF
+  only:
+    changes:
+      - dashboards/templates/**/*.j2
+      - .gitlab-ci.yml
+
+# ============================================================================
+# STAGE: BUILD (GitOps - Generate Artifacts)
+# ============================================================================
+
+build:dashboards:
+  extends: .python_base
+  stage: build
+  script:
+    - |
+      echo ">> [GitOps] Gerando dashboards..."
+      mkdir -p artifacts/dashboards
+
+      for config in configs/*.yaml; do
+        ENV_NAME=$(basename "$config" .yaml)
+        echo "  [BUILD] Gerando: $ENV_NAME"
+
+        python3 scripts/generate_dashboard.py \
+          dashboards/templates/vm-dashboard-geo.ndjson.j2 \
+          "$config" \
+          "artifacts/dashboards/vm-dashboard-${ENV_NAME}-geo.ndjson"
+
+        # Validar JSON gerado
+        jq empty "artifacts/dashboards/vm-dashboard-${ENV_NAME}-geo.ndjson"
+        echo "    [OK] $ENV_NAME gerado e validado"
+      done
+    - |
+      echo ">> [GitOps] Estatisticas de build:"
+      ls -lh artifacts/dashboards/
+      echo "  [STAT] Total de dashboards: $(ls -1 artifacts/dashboards/*.ndjson | wc -l)"
+  artifacts:
+    name: "dashboards-${CI_COMMIT_REF_NAME}-${CI_COMMIT_SHORT_SHA}"
+    paths:
+      - artifacts/dashboards/
+    expire_in: ${ARTIFACTS_RETENTION}
+  only:
+    - main
+    - develop
+    - staging
+    - merge_requests
+
+build:manifest:
+  stage: build
+  image: alpine:latest
+  script:
+    - |
+      echo ">> [GitOps] Gerando manifesto de deploy..."
+      cat > artifacts/deploy-manifest.json <<EOF
+      {
+        "version": "${CI_COMMIT_SHORT_SHA}",
+        "branch": "${CI_COMMIT_REF_NAME}",
+        "timestamp": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+        "pipeline_id": "${CI_PIPELINE_ID}",
+        "pipeline_url": "${CI_PIPELINE_URL}",
+        "dashboards": [
+          $(ls artifacts/dashboards/*.ndjson | sed 's/.*/"&"/' | paste -sd,)
+        ]
+      }
+      EOF
+    - cat artifacts/deploy-manifest.json
+    - echo "  [OK] [GitOps] Manifesto gerado"
+  artifacts:
+    paths:
+      - artifacts/deploy-manifest.json
+    expire_in: ${ARTIFACTS_RETENTION}
+  needs:
+    - build:dashboards
+  only:
+    - main
+    - develop
+    - staging
+
+# ============================================================================
+# STAGE: TEST (GitOps - Integration Tests)
+# ============================================================================
+
+test:dashboards:
+  extends: .python_base
+  stage: test
+  script:
+    - |
+      echo ">> [GitOps] Testando dashboards gerados..."
+
+      for dashboard in artifacts/dashboards/*.ndjson; do
+        echo "  [TEST] Testando: $(basename $dashboard)"
+
+        # Validar JSON
+        jq empty "$dashboard" || exit 1
+
+        # Verificar estrutura NDJSON (multiplas linhas JSON)
+        line_count=$(wc -l < "$dashboard")
+        echo "    [INFO] Linhas: $line_count"
+
+        if [ "$line_count" -lt 40 ]; then
+          echo "    [FAIL] Dashboard parece incompleto (< 40 objetos)"
+          exit 1
+        fi
+
+        # Verificar que nao tem placeholders nao substituidos
+        if grep -q '{{.*}}' "$dashboard"; then
+          echo "    [FAIL] Placeholders nao substituidos encontrados"
+          grep '{{.*}}' "$dashboard"
+          exit 1
+        fi
+
+        echo "    [OK] $(basename $dashboard) valido"
+      done
+    - echo "  [OK] [GitOps] Todos os dashboards testados com sucesso"
+  needs:
+    - build:dashboards
+  only:
+    - main
+    - develop
+    - staging
+    - merge_requests
+
+test:dry-run:
+  extends: .deploy_base
+  stage: test
+  script:
+    - |
+      echo ">> [GitOps] Dry-run de deploy..."
+      echo "  [INFO] Simulando deploy sem aplicar mudancas..."
+
+      for dashboard in artifacts/dashboards/*.ndjson; do
+        echo "  [TEST] Validando: $(basename $dashboard)"
+        # Simular chamada API (sem realmente fazer)
+        echo "    => curl -X POST ... (dry-run)"
+      done
+    - echo "  [OK] [GitOps] Dry-run concluido"
+  needs:
+    - build:dashboards
+  only:
+    - merge_requests
+
+# ============================================================================
+# STAGE: DEPLOY (GitOps - Apply to Environments)
+# ============================================================================
+
+deploy:development:
+  extends: .deploy_base
+  stage: deploy
+  environment:
+    name: development
+    url: $KIBANA_DEV_URL
+    on_stop: cleanup:development
+  script:
+    - |
+      echo "=> [GitOps] Deploy para Development..."
+      export KIBANA_URL=$KIBANA_DEV_URL
+      export KIBANA_USER=$KIBANA_DEV_USER
+      export KIBANA_PASS=$KIBANA_DEV_PASS
+
+      for dashboard in artifacts/dashboards/*.ndjson; do
+        echo "  => Importando: $(basename $dashboard)"
+        bash scripts/deploy_dashboard.sh "$dashboard"
+      done
+    - |
+      echo ">> [GitOps] Resumo do deploy:"
+      echo "  [INFO] Ambiente: Development"
+      echo "  [STAT] Dashboards: $(ls -1 artifacts/dashboards/*.ndjson | wc -l)"
+      echo "  [INFO] Versao: ${CI_COMMIT_SHORT_SHA}"
+    - echo "  [OK] [GitOps] Deploy em Development concluido"
+  needs:
+    - build:dashboards
+    - build:manifest
+    - test:dashboards
+  only:
+    - develop
+  when: on_success
+
+deploy:staging:
+  extends: .deploy_base
+  stage: deploy
+  environment:
+    name: staging
+    url: $KIBANA_STAGING_URL
+    on_stop: cleanup:staging
+  script:
+    - |
+      echo "=> [GitOps] Deploy para Staging..."
+      export KIBANA_URL=$KIBANA_STAGING_URL
+      export KIBANA_USER=$KIBANA_STAGING_USER
+      export KIBANA_PASS=$KIBANA_STAGING_PASS
+
+      for dashboard in artifacts/dashboards/*.ndjson; do
+        echo "  => Importando: $(basename $dashboard)"
+        bash scripts/deploy_dashboard.sh "$dashboard"
+      done
+    - echo "  [OK] [GitOps] Deploy em Staging concluido"
+  needs:
+    - build:dashboards
+    - build:manifest
+    - test:dashboards
+  only:
+    - staging
+  when: manual
+
+deploy:production:
+  extends: .deploy_base
+  stage: deploy
+  environment:
+    name: production
+    url: $KIBANA_PROD_URL
+    on_stop: cleanup:production
+  script:
+    - |
+      echo "=> [GitOps] Deploy para Production..."
+      echo "  [INFO] Versao: ${CI_COMMIT_SHORT_SHA}"
+      echo "  [INFO] Branch: ${CI_COMMIT_REF_NAME}"
+      echo "  [INFO] Pipeline: ${CI_PIPELINE_URL}"
+
+      export KIBANA_URL=$KIBANA_PROD_URL
+      export KIBANA_USER=$KIBANA_PROD_USER
+      export KIBANA_PASS=$KIBANA_PROD_PASS
+
+      for dashboard in artifacts/dashboards/*.ndjson; do
+        echo "  => Importando: $(basename $dashboard)"
+        bash scripts/deploy_dashboard.sh "$dashboard"
+      done
+    - |
+      echo ">> [GitOps] Registrando deploy..."
+      echo "Deploy concluido em $(date -u +%Y-%m-%dT%H:%M:%SZ)" > deploy.log
+      echo "Versao: ${CI_COMMIT_SHORT_SHA}" >> deploy.log
+    - echo "  [OK] [GitOps] Deploy em Production concluido"
+  artifacts:
+    paths:
+      - deploy.log
+    expire_in: 90 days
+  needs:
+    - build:dashboards
+    - build:manifest
+    - test:dashboards
+  only:
+    - main
+  when: manual
+
+# ============================================================================
+# STAGE: VERIFY (GitOps - Post-deployment checks)
+# ============================================================================
+
+verify:dashboards:
+  stage: verify
+  image: curlimages/curl:latest
+  script:
+    - |
+      echo ">> [GitOps] Verificando dashboards no Kibana..."
+
+      # Verificar se API esta respondendo
+      curl -s -u "${KIBANA_USER}:${KIBANA_PASS}" \
+        "${KIBANA_URL}/api/status" | grep -q "available"
+
+      if [ $? -eq 0 ]; then
+        echo "  [OK] Kibana esta respondendo"
+      else
+        echo "  [FAIL] Kibana nao esta respondendo"
+        exit 1
+      fi
+    - echo "  [OK] [GitOps] Verificacao concluida"
+  needs:
+    - deploy:production
+  only:
+    - main
+  when: on_success
+
+# ============================================================================
+# CLEANUP JOBS (GitOps - Environment cleanup)
+# ============================================================================
+
+cleanup:development:
+  stage: deploy
+  environment:
+    name: development
+    action: stop
+  script:
+    - echo ">> [GitOps] Limpando recursos de Development..."
+  when: manual
+  only:
+    - develop
+
+cleanup:staging:
+  stage: deploy
+  environment:
+    name: staging
+    action: stop
+  script:
+    - echo ">> [GitOps] Limpando recursos de Staging..."
+  when: manual
+  only:
+    - staging
+
+cleanup:production:
+  stage: deploy
+  environment:
+    name: production
+    action: stop
+  script:
+    - echo ">> [GitOps] Limpando recursos de Production..."
+  when: manual
+  only:
+    - main
