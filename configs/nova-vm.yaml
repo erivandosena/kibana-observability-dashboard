@@ -1,17 +1,175 @@
-# configs/docker-prod.yaml
-# Configuração para geração de dashboard do ambiente docker-prod
+################################################################################
+# Arquivo: nova-vm.yaml
+# Descrição: Configuração para geração de dashboard Kibana
+# Ambiente: Production
+# VM: nova-vm
+################################################################################
 
+# ==============================================================================
+# CONFIGURAÇÕES OBRIGATÓRIAS
+# ==============================================================================
+# Estas variáveis são obrigatórias para geração do dashboard
+
+# Padrão de índice do Elasticsearch
+# Exemplo: logs-*, nova-vm-logs-*, app-*
 INDEX_PATTERN: nova_vm-logs-*
+
+# ID único do index pattern no Kibana
+# Deve ser único por ambiente/aplicação
 PATTERN_ID: nova_vm_logs_pattern
+
+# Prefixo visual para títulos dos dashboards
+# Aparece entre colchetes nos títulos
 PREFIX: '[nova-vm]'
+
+# Endereço IP do servidor/VM
+# Usado para identificação e filtros
 IP_ADDRESS: 9.9.9.9
+
+# Nome do host (usado para gerar UUIDs determinísticos)
+# IMPORTANTE: Não use espaços ou caracteres especiais
+# Mesmo HOSTNAME sempre gera mesmos UUIDs
 HOSTNAME: nova-vm
+
+# Tipo da VM/Container
+# Opções comuns: docker, kubernetes, vm, bare-metal
 VM_TYPE: vm_nova-vm
+
+# URL do Kibana (com http:// ou https://)
+# Não incluir barra final (/)
 KIBANA_URL: https://kibana.domain.com
 
+# ==============================================================================
+# METADADOS (OPCIONAL)
+# ==============================================================================
+# Informações adicionais sobre o dashboard (não afetam a geração)
+
 metadata:
+  # Ambiente de deploy
   environment: production
+
+  # Descrição do dashboard
   description: Dashboard de logs para VM nova-vm
+
+  # Responsável/Time
   owner: devops-team
+
+  # Versão da configuração
   version: 1.0.0
+
+  # Data de criação
   created_at: 2025-10-23
+
+  # Tags para organização (opcional)
+  tags:
+    - production
+    - nova-vm
+    - monitoring
+
+  # Contato do responsável (opcional)
+  contact:
+    email: devops@domain.com
+    slack: "#devops-alerts"
+
+# ==============================================================================
+# CONFIGURAÇÕES AVANÇADAS (OPCIONAL)
+# ==============================================================================
+# Descomentar e ajustar conforme necessário
+
+# Intervalo de atualização do dashboard
+# refresh_interval: 30s
+
+# Período de tempo padrão
+# time_range: "Last 24 hours"
+
+# Filtros adicionais (opcional)
+# filters:
+#   - field: "environment"
+#     value: "production"
+#   - field: "service"
+#     value: "api"
+
+# ==============================================================================
+# EXEMPLOS DE CONFIGURAÇÃO PARA DIFERENTES AMBIENTES
+# ==============================================================================
+
+# EXEMPLO 1: Docker Container
+# INDEX_PATTERN: docker_prod-logs-*
+# PATTERN_ID: docker_prod_logs_pattern
+# PREFIX: '[docker-prod]'
+# IP_ADDRESS: 192.168.1.100
+# HOSTNAME: docker-prod
+# VM_TYPE: docker
+# KIBANA_URL: http://localhost:5601
+
+# EXEMPLO 2: Kubernetes Pod
+# INDEX_PATTERN: k8s_cluster-logs-*
+# PATTERN_ID: k8s_cluster_logs_pattern
+# PREFIX: '[k8s-prod]'
+# IP_ADDRESS: 10.0.0.50
+# HOSTNAME: k8s-node-01
+# VM_TYPE: kubernetes
+# KIBANA_URL: https://kibana.k8s.local
+
+# EXEMPLO 3: Bare Metal Server
+# INDEX_PATTERN: server_logs-*
+# PATTERN_ID: server_logs_pattern
+# PREFIX: '[server-01]'
+# IP_ADDRESS: 172.16.0.10
+# HOSTNAME: server-01
+# VM_TYPE: bare-metal
+# KIBANA_URL: https://kibana.datacenter.com
+
+# ==============================================================================
+# NOTAS IMPORTANTES
+# ==============================================================================
+#
+# 1. VARIÁVEIS OBRIGATÓRIAS:
+#    Todas as variáveis em MAIÚSCULAS são obrigatórias
+#    O script irá falhar se alguma estiver ausente
+#
+# 2. HOSTNAME:
+#    - Não use espaços ou caracteres especiais
+#    - É usado para gerar UUIDs determinísticos
+#    - Mesmo HOSTNAME sempre gera os mesmos UUIDs
+#
+# 3. KIBANA_URL:
+#    - Deve começar com http:// ou https://
+#    - Não incluir barra final (/)
+#    - Exemplo correto: https://kibana.domain.com
+#    - Exemplo errado: https://kibana.domain.com/
+#
+# 4. INDEX_PATTERN:
+#    - Deve corresponder aos índices no Elasticsearch
+#    - Use * como wildcard
+#    - Exemplo: logs-* (todos os índices começando com "logs-")
+#
+# 5. GERAÇÃO DE UUIDs:
+#    - DASHBOARD_UUID = gerado de "dashboard-{HOSTNAME}"
+#    - PATTERN_UUID = gerado de "pattern-{PATTERN_ID}"
+#    - VIZ_UUID_1..40 = gerados de "{HOSTNAME}-viz-{N}"
+#
+# 6. METADADOS:
+#    - Seção opcional
+#    - Não afeta a geração do dashboard
+#    - Útil para documentação e organização
+#
+# ==============================================================================
+# COMANDOS PARA USAR ESTE ARQUIVO
+# ==============================================================================
+#
+# Gerar dashboard:
+#   python3 scripts/generate_dashboard.py \
+#     dashboards/templates/vm-dashboard-geo.ndjson.j2 \
+#     configs/nova-vm.yaml \
+#     dashboards/production/vm-dashboard-nova-vm-geo.ndjson
+#
+# Usando Makefile:
+#   make generate ENV=nova-vm
+#   make validate ENV=nova-vm
+#   make deploy ENV=nova-vm
+#
+# Pipeline completo:
+#   make generate && make validate && make deploy ENV=nova-vm
+#
+# ==============================================================================

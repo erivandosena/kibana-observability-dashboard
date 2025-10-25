@@ -196,8 +196,8 @@ kibana-observability/
 
 ```
 
-cp configs/nova-vm.yaml configs/minha-vm.yaml
-vim configs/minha-vm.yaml
+cp configs/nova-vm.yaml configs/nova-vm.yaml
+vim configs/nova-vm.yaml
 
 ```
 
@@ -206,21 +206,21 @@ vim configs/minha-vm.yaml
 ```
 
 
-# configs/minha-vm.yaml
+# configs/nova-vm.yaml
 
-INDEX_PATTERN: minha_vm-logs-*
-PATTERN_ID: minha_vm_logs_pattern
-PREFIX: '[minha-vm]'
-IP_ADDRESS: 10.160.21.100
-HOSTNAME: minha-vm
-VM_TYPE: vm_minha-vm
+INDEX_PATTERN: nova_vm-logs-*
+PATTERN_ID: nova_vm_logs_pattern
+PREFIX: '[nova-vm]'
+IP_ADDRESS: 9.9.9.9
+HOSTNAME: nova-vm
+VM_TYPE: vm_nova-vm
 
 metadata:
 environment: production
 description: Dashboard de logs para minha VM
 owner: devops-team
 version: 1.0.0
-created_at: 2025-10-24
+created_at: 1976-03-21
 
 ```
 
@@ -228,12 +228,12 @@ created_at: 2025-10-24
 
 | Variável | Descrição | Exemplo | Obrigatório |
 |----------|-----------|---------|-------------|
-| `INDEX_PATTERN` | Padrão de índice Elasticsearch | `minha_vm-logs-*` | ✓ Sim |
-| `PATTERN_ID` | ID único do index pattern | `minha_vm_logs_pattern` | ✓ Sim |
-| `PREFIX` | Prefixo visual nos títulos | `[minha-vm]` | ✓ Sim |
-| `IP_ADDRESS` | IP da VM | `10.160.21.100` | ✓ Sim |
-| `HOSTNAME` | Nome do host | `minha-vm` | ✓ Sim |
-| `VM_TYPE` | Tipo/categoria da VM | `vm_minha-vm` | ✓ Sim |
+| `INDEX_PATTERN` | Padrão de índice Elasticsearch | `nova_vm-logs-*` | ✓ Sim |
+| `PATTERN_ID` | ID único do index pattern | `nova_vm_logs_pattern` | ✓ Sim |
+| `PREFIX` | Prefixo visual nos títulos | `[nova-vm]` | ✓ Sim |
+| `IP_ADDRESS` | IP da VM | `9.9.9.9` | ✓ Sim |
+| `HOSTNAME` | Nome do host | `nova-vm` | ✓ Sim |
+| `VM_TYPE` | Tipo/categoria da VM | `vm_nova-vm` | ✓ Sim |
 | **`KIBANA_URL`** | **URL do Kibana** | `https://kibana.domain.com` | **✓ Sim** |
 
 **⚠ IMPORTANTE**: Todas as variáveis devem estar em **MAIÚSCULAS**
@@ -249,7 +249,7 @@ created_at: 2025-10-24
 
 # Pipeline completo em um comando
 
-make all ENV=minha-vm
+make all ENV=nova-vm
 
 ```
 
@@ -267,15 +267,15 @@ Isso irá:
 
 # 1. Gerar dashboard
 
-make generate ENV=minha-vm
+make generate ENV=nova-vm
 
 # 2. Validar dashboard gerado
 
-make validate ENV=minha-vm
+make validate ENV=nova-vm
 
 # 3. Deploy no Kibana
 
-make deploy ENV=minha-vm
+make deploy ENV=nova-vm
 
 ```
 
@@ -285,8 +285,8 @@ make deploy ENV=minha-vm
 
 python3 scripts/generate_dashboard.py \
 dashboards/templates/vm-dashboard-geo.ndjson.j2 \
-configs/minha-vm.yaml \
-dashboards/production/vm-dashboard-minha-vm-geo.ndjson
+configs/nova-vm.yaml \
+dashboards/production/vm-dashboard-nova-vm-geo.ndjson
 
 ```
 
@@ -294,9 +294,9 @@ dashboards/production/vm-dashboard-minha-vm-geo.ndjson
 
 ```
 
-jq empty dashboards/production/vm-dashboard-minha-vm-geo.ndjson
-echo "✓ JSON válido"
-
+jq empty dashboards/production/vm-dashboard-nova-vm-geo.ndjson
+echo $?
+0 # JSON válido
 ```
 
 ### Importar no Kibana
@@ -320,7 +320,7 @@ export KIBANA_USER="elastic"
 export KIBANA_PASS="sua-senha"
 
 bash scripts/deploy_dashboard.sh \
-dashboards/production/vm-dashboard-minha-vm-geo.ndjson
+dashboards/production/vm-dashboard-nova-vm-geo.ndjson
 
 ```
 
@@ -496,13 +496,13 @@ git push origin main
 
 # Verifique o config
 
-grep -i "HOSTNAME" configs/minha-vm.yaml
+grep -i "HOSTNAME" configs/nova-vm.yaml
 
 # Corrija: use MAIÚSCULAS
 
-# ✗ Errado: hostname: minha-vm
+# ✗ Errado: hostname: nova-vm
 
-# ✓ Certo:  HOSTNAME: minha-vm
+# ✓ Certo:  HOSTNAME: nova-vm
 
 ```
 
@@ -521,7 +521,7 @@ pwd  \# Deve estar em /path/to/kibana-observability
 # Liste os arquivos
 
 ls -l dashboards/templates/vm-dashboard-geo.ndjson.j2
-ls -l configs/minha-vm.yaml
+ls -l configs/nova-vm.yaml
 
 ```
 
@@ -535,7 +535,7 @@ ls -l configs/minha-vm.yaml
 
 # Valide o JSON
 
-jq empty dashboards/production/vm-dashboard-minha-vm-geo.ndjson
+jq empty dashboards/production/vm-dashboard-nova-vm-geo.ndjson
 
 # Se houver erro, verifique template original
 
@@ -559,7 +559,7 @@ curl -X GET "http://localhost:9200/_cat/indices?v"
 
 # Teste query no Kibana Dev Tools
 
-GET minha_vm-logs-*/_search
+GET nova_vm-logs-*/_search
 {
 "size": 1
 }
@@ -633,12 +633,12 @@ Este projeto está sob a licença **MIT**. Veja [LICENSE](LICENSE) para detalhes
 
 ```
 
-MIT License
+MIT LICENSE
 
-Copyright (c) 2025 Erivando Sena
+Copyright (c) 2025 
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files...
+A permissão é concedida gratuitamente a qualquer pessoa que obtenha uma cópia deste software e
+arquivos de documentação...
 
 ```
 
