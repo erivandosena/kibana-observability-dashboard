@@ -1,0 +1,221 @@
+# .gitlab-ci.yml
+# GitLab CI/CD para Kibana Observability Automation
+# Versão: 1.0.0
+# Data: 2025-10-24
+
+stages:
+  - validate
+  - test
+  - deploy
+
+variables:
+  PYTHON_VERSION: "3.8"
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+
+# Template para jobs Python
+.python_template:
+  image: python:${PYTHON_VERSION}
+  before_script:
+    - pip install --upgrade pip
+    - pip install -r requirements.txt
+  cache:
+    paths:
+      - .cache/pip
+
+# ============================================================================
+# STAGE: VALIDATE
+# ============================================================================
+
+validate:yaml:
+  stage: validate
+  image: python:${PYTHON_VERSION}
+  script:
+    - pip install pyyaml
+    - |
+      echo ">> Validando arquivos YAML..."
+      for file in configs/*.yaml; do
+        echo "  >> Validando: $file"
+        python -c "import yaml; yaml.safe_load(open('$file'))"
+      done
+    - echo "  [OK] Todos os arquivos YAML sao validos"
+  only:
+    changes:
+      - configs/**/*.yaml
+      - .gitlab-ci.yml
+
+validate:ndjson:
+  stage: validate
+  image: alpine:latest
+  before_script:
+    - apk add --no-cache jq
+  script:
+    - |
+      echo ">> Validando arquivos NDJSON..."
+      if [ -f "dashboards/production/*.ndjson" ]; then
+        for file in dashboards/production/*.ndjson; do
+          echo "  >> Validando: $file"
+          jq empty "$file" && echo "  [OK] $file valido"
+        done
+      else
+        echo "  [INFO] Nenhum dashboard gerado encontrado (normal em validacao)"
+      fi
+  allow_failure: true
+  only:
+    changes:
+      - dashboards/**/*.ndjson
+      - .gitlab-ci.yml
+
+validate:template:
+  extends: .python_template
+  stage: validate
+  script:
+    - |
+      echo ">> Validando template Jinja2..."
+      python -c "from jinja2 import Template; Template(open('dashboards/templates/vm-dashboard-geo.ndjson.j2').read())"
+      echo "  [OK] Template Jinja2 valido"
+  only:
+    changes:
+      - dashboards/templates/**/*.j2
+      - .gitlab-ci.yml
+
+# ============================================================================
+# STAGE: TEST
+# ============================================================================
+
+test:generate:
+  extends: .python_template
+  stage: test
+  script:
+    - |
+      echo ">> Testando geracao de dashboard..."
+      python3 scripts/generate_dashboard.py \
+        dashboards/templates/vm-dashboard-geo.ndjson.j2 \
+        configs/nova-vm.yaml \
+        /tmp/test-dashboard.ndjson
+    - |
+      echo ">> Validando dashboard gerado..."
+      apk add --no-cache jq
+      jq empty /tmp/test-dashboard.ndjson
+    - echo "  [OK] Geracao de dashboard funcionando corretamente"
+  artifacts:
+    paths:
+      - /tmp/test-dashboard.ndjson
+    expire_in: 1 hour
+  only:
+    changes:
+      - scripts/**/*
+      - dashboards/templates/**/*.j2
+      - configs/**/*.yaml
+      - .gitlab-ci.yml
+
+test:structure:
+  stage: test
+  image: alpine:latest
+  script:
+    - |
+      echo ">> Verificando estrutura do projeto..."
+      test -f "README.md" || (echo "  [FAIL] README.md nao encontrado" && exit 1)
+      test -f "requirements.txt" || (echo "  [FAIL] requirements.txt nao encontrado" && exit 1)
+      test -f "Makefile" || (echo "  [FAIL] Makefile nao encontrado" && exit 1)
+      test -f "scripts/generate_dashboard.py" || (echo "  [FAIL] generate_dashboard.py nao encontrado" && exit 1)
+      test -f "scripts/deploy_dashboard.sh" || (echo "  [FAIL] deploy_dashboard.sh nao encontrado" && exit 1)
+      test -f "dashboards/templates/vm-dashboard-geo.ndjson.j2" || (echo "  [FAIL] Template nao encontrado" && exit 1)
+    - echo "  [OK] Estrutura do projeto valida"
+  only:
+    - merge_requests
+    - main
+
+# ============================================================================
+# STAGE: DEPLOY
+# ============================================================================
+
+deploy:development:
+  extends: .python_template
+  stage: deploy
+  environment:
+    name: development
+    url: $KIBANA_DEV_URL
+  script:
+    - |
+      echo "=> Deploy para Development..."
+      for config in configs/*.yaml; do
+        ENV_NAME=$(basename "$config" .yaml)
+        echo "  >> Gerando dashboard para: $ENV_NAME"
+        python3 scripts/generate_dashboard.py \
+          dashboards/templates/vm-dashboard-geo.ndjson.j2 \
+          "$config" \
+          "dashboards/development/vm-dashboard-${ENV_NAME}-geo.ndjson"
+      done
+    - |
+      echo "=> Importando dashboards no Kibana Development..."
+      export KIBANA_URL=$KIBANA_DEV_URL
+      export KIBANA_USER=$KIBANA_DEV_USER
+      export KIBANA_PASS=$KIBANA_DEV_PASS
+      for dashboard in dashboards/development/*.ndjson; do
+        bash scripts/deploy_dashboard.sh "$dashboard"
+      done
+    - echo "  [OK] Deploy em Development concluido"
+  only:
+    - develop
+  when: on_success
+
+deploy:staging:
+  extends: .python_template
+  stage: deploy
+  environment:
+    name: staging
+    url: $KIBANA_STAGING_URL
+  script:
+    - |
+      echo "=> Deploy para Staging..."
+      for config in configs/*.yaml; do
+        ENV_NAME=$(basename "$config" .yaml)
+        python3 scripts/generate_dashboard.py \
+          dashboards/templates/vm-dashboard-geo.ndjson.j2 \
+          "$config" \
+          "dashboards/staging/vm-dashboard-${ENV_NAME}-geo.ndjson"
+      done
+    - |
+      echo "=> Importando dashboards no Kibana Staging..."
+      export KIBANA_URL=$KIBANA_STAGING_URL
+      export KIBANA_USER=$KIBANA_STAGING_USER
+      export KIBANA_PASS=$KIBANA_STAGING_PASS
+      for dashboard in dashboards/staging/*.ndjson; do
+        bash scripts/deploy_dashboard.sh "$dashboard"
+      done
+    - echo "  [OK] Deploy em Staging concluido"
+  only:
+    - staging
+  when: manual
+
+deploy:production:
+  extends: .python_template
+  stage: deploy
+  environment:
+    name: production
+    url: $KIBANA_PROD_URL
+  script:
+    - |
+      echo "=> Deploy para Production..."
+      for config in configs/*.yaml; do
+        ENV_NAME=$(basename "$config" .yaml)
+        python3 scripts/generate_dashboard.py \
+          dashboards/templates/vm-dashboard-geo.ndjson.j2 \
+          "$config" \
+          "dashboards/production/vm-dashboard-${ENV_NAME}-geo.ndjson"
+      done
+    - |
+      echo "=> Importando dashboards no Kibana Production..."
+      export KIBANA_URL=$KIBANA_PROD_URL
+      export KIBANA_USER=$KIBANA_PROD_USER
+      export KIBANA_PASS=$KIBANA_PROD_PASS
+      for dashboard in dashboards/production/*.ndjson; do
+        bash scripts/deploy_dashboard.sh "$dashboard"
+      done
+    - echo "  [OK] Deploy em Production concluido"
+  only:
+    - main
+  when: manual
+  needs:
+    - test:generate
+    - test:structure

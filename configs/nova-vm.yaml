@@ -1,0 +1,17 @@
+# configs/docker-prod.yaml
+# Configuração para geração de dashboard do ambiente docker-prod
+
+INDEX_PATTERN: nova_vm-logs-*
+PATTERN_ID: nova_vm_logs_pattern
+PREFIX: '[nova-vm]'
+IP_ADDRESS: 9.9.9.9
+HOSTNAME: nova-vm
+VM_TYPE: vm_nova-vm
+KIBANA_URL: https://kibana.domain.com
+
+metadata:
+  environment: production
+  description: Dashboard de logs para VM nova-vm
+  owner: devops-team
+  version: 1.0.0
+  created_at: 2025-10-23
